@@ -24,7 +24,14 @@ jobs:
           Get-PSDrive C,D -ErrorAction SilentlyContinue | Format-Table Name,Free
           $c=(Get-PSDrive C).Free; $d=(Get-PSDrive D -ErrorAction SilentlyContinue).Free
           if ($d -gt $c) { New-Item -ItemType Directory D:\w | Out-Null; cmd /c mklink /J C:\w D:\w } else { New-Item -ItemType Directory C:\w | Out-Null }
+      - name: Reuse stock ISO from last build
+        id: isocache
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\w\uup\*.ISO
+          key: uup-iso-${{ inputs.uup_id }}-v1
       - name: Get Windows 11 25H2 ARM64 from Microsoft (UUP)
+        if: steps.isocache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           cd C:\w
@@ -40,11 +47,18 @@ jobs:
           cmd /c "uup_download_windows.cmd < nul"
           if (-not (Get-ChildItem C:\w\uup -Filter *.iso)) { Get-Content *.log -Tail 60 -ErrorAction SilentlyContinue; exit 1 }
           Get-ChildItem C:\w\uup -Filter *.iso
+      - name: Keep stock ISO for next builds
+        if: steps.isocache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\w\uup\*.ISO
+          key: uup-iso-${{ inputs.uup_id }}-v1
       - name: virtio ARM64 drivers (UTM disk/network)
         shell: pwsh
         run: |
           cd C:\w
-          Invoke-WebRequest https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso -OutFile virtio.iso
+          curl.exe -fL --retry 5 -o virtio.iso https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
+          if ((Get-Item virtio.iso).Length -lt 500MB) { throw 'virtio download failed' }
           7z x virtio.iso -ovirtio -y | Out-Null
           New-Item -ItemType Directory drivers | Out-Null
           Get-ChildItem virtio -Directory -Recurse | Where-Object { $_.Name -eq 'ARM64' -and $_.Parent.Name -eq 'w11' } | ForEach-Object {
