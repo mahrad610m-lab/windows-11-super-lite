@@ -1,0 +1,109 @@
+name: Build Windows 11 Super Lite (ARM64)
+on:
+  workflow_dispatch:
+    inputs:
+      uup_id:
+        description: UUP dump build id (Windows 11 25H2 arm64)
+        default: 637f8dc6-97d4-431d-a8ee-31880eacca66
+      run_test:
+        description: Boot it in a VM and screenshot the desktop
+        default: "true"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    outputs:
+      tag: ${{ steps.rel.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Work folder on the biggest drive
+        shell: pwsh
+        run: |
+          Get-PSDrive C,D -ErrorAction SilentlyContinue | Format-Table Name,Free
+          $c=(Get-PSDrive C).Free; $d=(Get-PSDrive D -ErrorAction SilentlyContinue).Free
+          if ($d -gt $c) { New-Item -ItemType Directory D:\w | Out-Null; cmd /c mklink /J C:\w D:\w } else { New-Item -ItemType Directory C:\w | Out-Null }
+      - name: Get Windows 11 25H2 ARM64 from Microsoft (UUP)
+        shell: pwsh
+        run: |
+          cd C:\w
+          Invoke-WebRequest -Method Post -Uri "https://uupdump.net/get.php?id=${{ inputs.uup_id }}&pack=en-us&edition=professional" -Body "autodl=2&updates=1&cleanup=1&netfx=0&esd=0" -OutFile uup.zip
+          Expand-Archive uup.zip -DestinationPath uup
+          $ini = 'uup\ConvertConfig.ini'
+          $c = Get-Content $ini
+          $set = @{ 'AutoStart'='1'; 'AddUpdates'='1'; 'Cleanup'='1'; 'ResetBase'='1'; 'NetFx3'='0'; 'wim2esd'='0'; 'SkipISO'='0'; 'SkipWinRE'='1'; 'AutoExit'='1'; 'CustomList'='1'; 'SkipApps'='0' }
+          $c = $c | ForEach-Object { $l=$_; foreach($k in $set.Keys){ if ($l -match "^$k\s*=") { $l = ($k.PadRight(13)) + '=' + $set[$k] } }; $l }
+          Set-Content $ini $c
+          $keep = 'Microsoft.WindowsStore_8wekyb3d8bbwe','Microsoft.StorePurchaseApp_8wekyb3d8bbwe','Microsoft.SecHealthUI_8wekyb3d8bbwe','Microsoft.DesktopAppInstaller_8wekyb3d8bbwe','Microsoft.Windows.Photos_8wekyb3d8bbwe','Microsoft.WindowsNotepad_8wekyb3d8bbwe','Microsoft.Paint_8wekyb3d8bbwe','Microsoft.WindowsTerminal_8wekyb3d8bbwe','Microsoft.WindowsCalculator_8wekyb3d8bbwe','Microsoft.ScreenSketch_8wekyb3d8bbwe','Microsoft.WebMediaExtensions_8wekyb3d8bbwe','Microsoft.HEIFImageExtension_8wekyb3d8bbwe','Microsoft.WebpImageExtension_8wekyb3d8bbwe','Microsoft.VP9VideoExtensions_8wekyb3d8bbwe'
+          Set-Content uup\CustomAppsList.txt $keep
+          cd uup
+          cmd /c "uup_download_windows.cmd < nul"
+          Get-ChildItem C:\w\uup -Filter *.iso
+      - name: virtio ARM64 drivers (UTM disk/network)
+        shell: pwsh
+        run: |
+          cd C:\w
+          Invoke-WebRequest https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso -OutFile virtio.iso
+          7z x virtio.iso -ovirtio -y | Out-Null
+          New-Item -ItemType Directory drivers | Out-Null
+          Get-ChildItem virtio -Directory -Recurse | Where-Object { $_.Name -eq 'ARM64' -and $_.Parent.Name -eq 'w11' } | ForEach-Object {
+            $n = $_.Parent.Parent.Name; Copy-Item $_.FullName "drivers\$n" -Recurse; Write-Host "driver $n" }
+          Remove-Item virtio.iso; Remove-Item virtio -Recurse -Force
+      - name: Unpack ISO
+        shell: pwsh
+        run: |
+          $iso = (Get-ChildItem C:\w\uup -Filter *.iso | Select-Object -First 1).FullName
+          $m = Mount-DiskImage $iso -PassThru; $dl = ($m | Get-Volume).DriveLetter
+          New-Item -ItemType Directory C:\w\iso | Out-Null
+          Copy-Item "${dl}:\*" C:\w\iso -Recurse
+          Dismount-DiskImage $iso | Out-Null
+          Remove-Item C:\w\uup -Recurse -Force
+          attrib -r C:\w\iso\*.* /s
+      - name: Strip and tune
+        shell: pwsh
+        run: ./scripts/customize.ps1 -Src C:\w\iso -Drv C:\w\drivers
+      - name: Make ISO
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://msdl.microsoft.com/download/symbols/oscdimg.exe/3D44737265000/oscdimg.exe" -OutFile C:\w\oscdimg.exe
+          $efi = 'C:\w\iso\efi\microsoft\boot\efisys_noprompt.bin'
+          if (-not (Test-Path $efi)) { $efi = 'C:\w\iso\efi\microsoft\boot\efisys.bin' }
+          & C:\w\oscdimg.exe -m -o -u2 -udfver102 -lW11_SUPERLITE "-bootdata:1#pEF,e,b$efi" C:\w\iso C:\w\Windows11_SuperLite_25H2_ARM64.iso
+          Get-Item C:\w\Windows11_SuperLite_25H2_ARM64.iso | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB)}}
+      - name: Save to private release
+        id: rel
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /c/w
+          sha256sum Windows11_SuperLite_25H2_ARM64.iso > SHA256.txt
+          split -b 1900m -d Windows11_SuperLite_25H2_ARM64.iso Windows11_SuperLite_25H2_ARM64.iso.part
+          tag="build-${{ github.run_number }}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows 11 Super Lite 25H2 ARM64 (build ${{ github.run_number }}, untested)" --notes "Personal use only. Join parts: copy /b part00+part01 ... or cat parts > iso." Windows11_SuperLite_25H2_ARM64.iso.part* SHA256.txt
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  test:
+    needs: build
+    if: ${{ inputs.run_test == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 qemu-utils mtools dosfstools socat imagemagick >/dev/null
+      - name: Fetch ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ needs.build.outputs.tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
+          cat Windows11_SuperLite_25H2_ARM64.iso.part* > Windows11_SuperLite_25H2_ARM64.iso && rm *.part*
+          sha256sum -c SHA256.txt
+      - name: Boot and screenshot
+        run: timeout 340m ./test/run-vm.sh Windows11_SuperLite_25H2_ARM64.iso || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+          retention-days: 7
