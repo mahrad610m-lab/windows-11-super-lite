@@ -38,7 +38,9 @@ jobs:
           $keep = 'Microsoft.WindowsStore_8wekyb3d8bbwe','Microsoft.StorePurchaseApp_8wekyb3d8bbwe','Microsoft.SecHealthUI_8wekyb3d8bbwe','Microsoft.DesktopAppInstaller_8wekyb3d8bbwe','Microsoft.Windows.Photos_8wekyb3d8bbwe','Microsoft.WindowsNotepad_8wekyb3d8bbwe','Microsoft.Paint_8wekyb3d8bbwe','Microsoft.WindowsTerminal_8wekyb3d8bbwe','Microsoft.WindowsCalculator_8wekyb3d8bbwe','Microsoft.ScreenSketch_8wekyb3d8bbwe','Microsoft.WebMediaExtensions_8wekyb3d8bbwe','Microsoft.HEIFImageExtension_8wekyb3d8bbwe','Microsoft.WebpImageExtension_8wekyb3d8bbwe','Microsoft.VP9VideoExtensions_8wekyb3d8bbwe'
           Set-Content uup\CustomAppsList.txt $keep
           cd uup
+          Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
           cmd /c "uup_download_windows.cmd < nul"
+          if (-not (Get-ChildItem C:\w\uup -Filter *.iso)) { Get-Content *.log -Tail 60 -ErrorAction SilentlyContinue; exit 1 }
           Get-ChildItem C:\w\uup -Filter *.iso
       - name: virtio ARM64 drivers (UTM disk/network)
         shell: pwsh
