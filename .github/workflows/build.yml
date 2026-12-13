@@ -32,11 +32,9 @@ jobs:
           Expand-Archive uup.zip -DestinationPath uup
           $ini = 'uup\ConvertConfig.ini'
           $c = Get-Content $ini
-          $set = @{ 'AutoStart'='1'; 'AddUpdates'='1'; 'Cleanup'='1'; 'ResetBase'='1'; 'NetFx3'='0'; 'wim2esd'='0'; 'SkipISO'='0'; 'SkipWinRE'='1'; 'AutoExit'='1'; 'CustomList'='1'; 'SkipApps'='0' }
+          $set = @{ 'AutoStart'='1'; 'AddUpdates'='1'; 'Cleanup'='1'; 'ResetBase'='1'; 'NetFx3'='0'; 'wim2esd'='0'; 'SkipISO'='0'; 'SkipWinRE'='0'; 'AutoExit'='1'; 'CustomList'='0'; 'SkipApps'='0' }
           $c = $c | ForEach-Object { $l=$_; foreach($k in $set.Keys){ if ($l -match "^$k\s*=") { $l = ($k.PadRight(13)) + '=' + $set[$k] } }; $l }
           Set-Content $ini $c
-          $keep = 'Microsoft.WindowsStore_8wekyb3d8bbwe','Microsoft.StorePurchaseApp_8wekyb3d8bbwe','Microsoft.SecHealthUI_8wekyb3d8bbwe','Microsoft.DesktopAppInstaller_8wekyb3d8bbwe','Microsoft.Windows.Photos_8wekyb3d8bbwe','Microsoft.WindowsNotepad_8wekyb3d8bbwe','Microsoft.Paint_8wekyb3d8bbwe','Microsoft.WindowsTerminal_8wekyb3d8bbwe','Microsoft.WindowsCalculator_8wekyb3d8bbwe','Microsoft.ScreenSketch_8wekyb3d8bbwe','Microsoft.WebMediaExtensions_8wekyb3d8bbwe','Microsoft.HEIFImageExtension_8wekyb3d8bbwe','Microsoft.WebpImageExtension_8wekyb3d8bbwe','Microsoft.VP9VideoExtensions_8wekyb3d8bbwe'
-          Set-Content uup\CustomAppsList.txt $keep
           cd uup
           Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
           cmd /c "uup_download_windows.cmd < nul"
@@ -62,7 +60,7 @@ jobs:
           Dismount-DiskImage $iso | Out-Null
           Remove-Item C:\w\uup -Recurse -Force
           attrib -r C:\w\iso\*.* /s
-      - name: Strip and tune
+      - name: Remove Windows Update (nothing else)
         shell: pwsh
         run: ./scripts/customize.ps1 -Src C:\w\iso -Drv C:\w\drivers
       - name: Make ISO
