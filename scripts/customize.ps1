@@ -10,6 +10,8 @@ New-Item -ItemType Directory -Force $mnt, $scr | Out-Null
 Write-Host "Mount folder: $mnt"
 function Log($m){ Write-Host "== $m" }
 function SetReg($k,$n,$t,$v){ reg add $k /v $n /t $t /d $v /f | Out-Null; if ($LASTEXITCODE) { throw "reg add failed: $k $n" } }
+function TryReg($k,$n,$t,$v){ reg add $k /v $n /t $t /d $v /f | Out-Null; if ($LASTEXITCODE) { Write-Host "skip (protected): $k $n"; $global:LASTEXITCODE = 0 } }
+function Unload($h){ for ($i=0; $i -lt 10; $i++) { [gc]::Collect(); [gc]::WaitForPendingFinalizers(); reg unload $h | Out-Null; if (-not $LASTEXITCODE) { return }; Start-Sleep 3 }; throw "reg unload failed: $h" }
 function Dism { & dism.exe /English /ScratchDir:$scr @args; if ($LASTEXITCODE) { $c=$LASTEXITCODE; Get-Content C:\Windows\Logs\DISM\dism.log -Tail 40 -ErrorAction SilentlyContinue; throw "dism failed ($c): $args" } }
 
 $wim = Join-Path $Src "sources\install.wim"
@@ -37,14 +39,14 @@ SetReg "$wu\AU" NoAutoUpdate REG_DWORD 1; SetReg "$wu\AU" UseWUServer REG_DWORD 
 foreach ($n in 'BypassTPMCheck','BypassSecureBootCheck','BypassRAMCheck','BypassStorageCheck','BypassCPUCheck') { SetReg 'HKLM\zSYS\Setup\LabConfig' $n REG_DWORD 1 }
 # Speed for UTM SE (invisible: no apps, logos, theme or settings pages change)
 foreach ($s in 'SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','lfsvc','RetailDemo','WerSvc','PcaSvc','DPS','WdiServiceHost','WdiSystemHost','TrkWks') {
-  if (Test-Path "Registry::HKLM\zSYS\ControlSet001\Services\$s") { SetReg "HKLM\zSYS\ControlSet001\Services\$s" Start REG_DWORD 4 } }
-SetReg 'HKLM\zSYS\ControlSet001\Control\Power' HibernateEnabled REG_DWORD 0
-SetReg 'HKLM\zSYS\ControlSet001\Control\Session Manager\Power' HiberbootEnabled REG_DWORD 0
-SetReg 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\ReserveManager' ShippedWithReserves REG_DWORD 0
-SetReg 'HKLM\zSOFT\Policies\Microsoft\Windows\DataCollection' AllowTelemetry REG_DWORD 0
-SetReg 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\Policies\System' DelayedDesktopSwitchTimeout REG_DWORD 0
+  if (Test-Path "Registry::HKLM\zSYS\ControlSet001\Services\$s") { TryReg "HKLM\zSYS\ControlSet001\Services\$s" Start REG_DWORD 4 } }
+TryReg 'HKLM\zSYS\ControlSet001\Control\Power' HibernateEnabled REG_DWORD 0
+TryReg 'HKLM\zSYS\ControlSet001\Control\Session Manager\Power' HiberbootEnabled REG_DWORD 0
+TryReg 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\ReserveManager' ShippedWithReserves REG_DWORD 0
+TryReg 'HKLM\zSOFT\Policies\Microsoft\Windows\DataCollection' AllowTelemetry REG_DWORD 0
+TryReg 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\Policies\System' DelayedDesktopSwitchTimeout REG_DWORD 0
 [gc]::Collect(); Start-Sleep 3
-reg unload HKLM\zSYS | Out-Null; reg unload HKLM\zSOFT | Out-Null
+Unload HKLM\zSYS; Unload HKLM\zSOFT
 # Remove the Windows Update scheduled tasks and the Update Orchestrator's reboot/scan tasks
 foreach ($t in 'Microsoft\Windows\WindowsUpdate','Microsoft\Windows\UpdateOrchestrator','Microsoft\Windows\WaaSMedic') {
   $tp = Join-Path $mnt "Windows\System32\Tasks\$t"; if (Test-Path $tp) { Remove-Item $tp -Recurse -Force -ErrorAction SilentlyContinue } }
@@ -63,7 +65,7 @@ Dism /Mount-Image /ImageFile:$boot /Index:2 /MountDir:$mnt
 if (Test-Path $Drv) { Dism /Image:$mnt /Add-Driver /Driver:$Drv /Recurse /ForceUnsigned }
 reg load HKLM\zSYS "$mnt\Windows\System32\config\SYSTEM"; if ($LASTEXITCODE) { throw 'reg load boot SYSTEM failed' }
 foreach ($n in 'BypassTPMCheck','BypassSecureBootCheck','BypassRAMCheck','BypassStorageCheck','BypassCPUCheck') { SetReg 'HKLM\zSYS\Setup\LabConfig' $n REG_DWORD 1 }
-[gc]::Collect(); Start-Sleep 2; reg unload HKLM\zSYS | Out-Null
+Unload HKLM\zSYS
 Dism /Unmount-Image /MountDir:$mnt /Commit
 Log "Done"
 Get-ChildItem (Join-Path $Src 'sources') -Filter *.wim | Format-Table Name, Length
