@@ -1,4 +1,4 @@
-# Windows 11 Super Lite: stock Windows 11 25H2 ARM64 with ONLY Windows Update removed (personal use).
+# Windows 11 Super Lite: stock look and apps, Windows 11 25H2 ARM64 with ONLY Windows Update removed (personal use).
 # No logos, theme, apps or settings changed. Also adds invisible UTM support: virtio ARM64 drivers + hardware-check bypass so it installs in a VM.
 param([string]$Src = "C:\w\iso", [string]$Drv = "C:\w\drivers")
 $ErrorActionPreference = 'Continue'
@@ -26,6 +26,14 @@ R $wu WUServer REG_SZ 'http://127.0.0.1'; R $wu WUStatusServer REG_SZ 'http://12
 R "$wu\AU" NoAutoUpdate REG_DWORD 1; R "$wu\AU" UseWUServer REG_DWORD 1
 # Installs in a VM/UTM (no TPM/Secure Boot). Not visible in Windows.
 foreach ($n in 'BypassTPMCheck','BypassSecureBootCheck','BypassRAMCheck','BypassStorageCheck','BypassCPUCheck') { R 'HKLM\zSYS\Setup\LabConfig' $n REG_DWORD 1 }
+# Speed for UTM SE (invisible: no apps, logos, theme or settings pages change)
+foreach ($s in 'SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','lfsvc','RetailDemo','WerSvc','PcaSvc','DPS','WdiServiceHost','WdiSystemHost','TrkWks') {
+  if (Test-Path "Registry::HKLM\zSYS\ControlSet001\Services\$s") { R "HKLM\zSYS\ControlSet001\Services\$s" Start REG_DWORD 4 } }
+R 'HKLM\zSYS\ControlSet001\Control\Power' HibernateEnabled REG_DWORD 0
+R 'HKLM\zSYS\ControlSet001\Control\Session Manager\Power' HiberbootEnabled REG_DWORD 0
+R 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\ReserveManager' ShippedWithReserves REG_DWORD 0
+R 'HKLM\zSOFT\Policies\Microsoft\Windows\DataCollection' AllowTelemetry REG_DWORD 0
+R 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\Policies\System' DelayedDesktopSwitchTimeout REG_DWORD 0
 [gc]::Collect(); Start-Sleep 3
 reg unload HKLM\zSYS | Out-Null; reg unload HKLM\zSOFT | Out-Null
 # Remove the Windows Update scheduled tasks and the Update Orchestrator's reboot/scan tasks
