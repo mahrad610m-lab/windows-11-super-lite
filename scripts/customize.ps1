@@ -2,10 +2,15 @@
 # No logos, theme, apps or settings changed. Also adds invisible UTM support: virtio ARM64 drivers + hardware-check bypass so it installs in a VM.
 param([string]$Src = "C:\w\iso", [string]$Drv = "C:\w\drivers")
 $ErrorActionPreference = 'Stop'
-$mnt = "C:\w\mnt"; New-Item -ItemType Directory -Force $mnt | Out-Null
+# DISM can't mount into a junction (C:\w -> D:\w on big runners): use the real folder
+$base = 'C:\w'; $it = Get-Item $base; if ($it.LinkType -eq 'Junction') { $base = @($it.Target)[0] }
+$mnt = Join-Path $base 'mnt'; $scr = Join-Path $base 'scratch'
+if (Test-Path $mnt) { Remove-Item $mnt -Recurse -Force }
+New-Item -ItemType Directory -Force $mnt, $scr | Out-Null
+Write-Host "Mount folder: $mnt"
 function Log($m){ Write-Host "== $m" }
 function SetReg($k,$n,$t,$v){ reg add $k /v $n /t $t /d $v /f | Out-Null; if ($LASTEXITCODE) { throw "reg add failed: $k $n" } }
-function Dism { & dism.exe /English @args; if ($LASTEXITCODE) { throw "dism failed ($LASTEXITCODE): $args" } }
+function Dism { & dism.exe /English /ScratchDir:$scr @args; if ($LASTEXITCODE) { $c=$LASTEXITCODE; Get-Content C:\Windows\Logs\DISM\dism.log -Tail 40 -ErrorAction SilentlyContinue; throw "dism failed ($c): $args" } }
 
 $wim = Join-Path $Src "sources\install.wim"
 $info = & dism.exe /English /Get-ImageInfo /ImageFile:$wim
@@ -14,8 +19,8 @@ $idx = $null; $cur = $null
 foreach ($l in $info) { if ($l -match '^Index : (\d+)') { $cur = $Matches[1] }; if ($l -match '^Name : Windows 11 Pro$') { $idx = $cur } }
 if (-not $idx) { throw 'Windows 11 Pro not found in install.wim' }
 Log "Using Windows 11 Pro, index $idx"
-Dism /Export-Image /SourceImageFile:$wim /SourceIndex:$idx /DestinationImageFile:C:\w\pro.wim /Compress:none
-Dism /Mount-Image /ImageFile:C:\w\pro.wim /Index:1 /MountDir:$mnt
+Dism /Export-Image /SourceImageFile:$wim /SourceIndex:$idx /DestinationImageFile:$base\pro.wim /Compress:none
+Dism /Mount-Image /ImageFile:$base\pro.wim /Index:1 /MountDir:$mnt
 
 if (Test-Path $Drv) { Log "virtio ARM64 drivers (UTM)"; Dism /Image:$mnt /Add-Driver /Driver:$Drv /Recurse /ForceUnsigned }
 
@@ -48,8 +53,8 @@ Log "Component cleanup (smaller, nothing visible changes)"
 & dism.exe /English /Image:$mnt /Cleanup-Image /StartComponentCleanup /ResetBase
 Dism /Unmount-Image /MountDir:$mnt /Commit
 Set-ItemProperty $wim -Name IsReadOnly -Value $false; Remove-Item -Force $wim
-Dism /Export-Image /SourceImageFile:C:\w\pro.wim /SourceIndex:1 /DestinationImageFile:$wim /Compress:max
-Remove-Item -Force C:\w\pro.wim
+Dism /Export-Image /SourceImageFile:$base\pro.wim /SourceIndex:1 /DestinationImageFile:$wim /Compress:max
+Remove-Item -Force $base\pro.wim
 
 Log "Boot image: drivers + VM check bypass"
 $boot = Join-Path $Src "sources\boot.wim"
