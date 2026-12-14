@@ -84,7 +84,11 @@ jobs:
         run: |
           f=Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           qemu-img convert -p -c -O qcow2 -o compression_type=zlib,cluster_size=65536 raw.qcow2 $f && rm raw.qcow2
-          qemu-img info $f; sha256sum $f > SHA256.txt; split -b 1900m -d $f $f.part; rm $f
+          qemu-img info $f; sha256sum $f > SHA256.txt
+          # one single file too (GitHub releases cap files at 2 GB, so the release keeps parts)
+          for i in 1 2 3; do curl -sS --max-time 3000 -F "file=@$f" https://upload.gofile.io/uploadfile -o gofile.json && jq -e '.status=="ok"' gofile.json >/dev/null && break; sleep 30; done
+          jq -r '.data.downloadPage // "upload failed"' gofile.json | tee SINGLE_FILE_LINK.txt
+          split -b 1900m -d $f $f.part; rm $f
       - name: Save ready disk
         id: rel
         env:
@@ -92,7 +96,7 @@ jobs:
         run: |
           f=Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           tag="${{ needs.disk.outputs.tag }}-ready"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows 11 ${{ inputs.ver }} UTM disk, first boot done (${{ needs.disk.outputs.tag }})" --notes "Device setup already finished; starts at OOBE. Join: cat parts > $f. UTM/AOK VM: VirtIO drive." $f.part* SHA256.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows 11 ${{ inputs.ver }} UTM disk, first boot done (${{ needs.disk.outputs.tag }})" --notes "Device setup already finished; starts at OOBE. Single file: $(cat SINGLE_FILE_LINK.txt). Or join: cat parts > $f. UTM/AOK VM: VirtIO drive." $f.part* SHA256.txt SINGLE_FILE_LINK.txt
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
