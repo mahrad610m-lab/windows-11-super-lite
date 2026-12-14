@@ -34,40 +34,23 @@ reg add "HKLM\OFFSW\Microsoft\Windows\CurrentVersion\OOBE" /v BypassNRO /t REG_D
 [gc]::Collect(); Start-Sleep 2
 for ($i=0; $i -lt 5; $i++) { reg unload HKLM\OFFSW; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 3 }
 
-Log "Faster first boot and first sign-in (offline, nothing visible changes)"
+Log "Remove Microsoft Defender and updates (nothing else changes)"
 reg load HKLM\OFFSW W:\Windows\System32\config\SOFTWARE
 reg load HKLM\OFFSY W:\Windows\System32\config\SYSTEM
 $tw = @(
-  # no 'Hi / getting things ready' animation, no extra app installs or OneDrive setup at first sign-in
-  'HKLM\OFFSW\Microsoft\Windows\CurrentVersion\Policies\System|EnableFirstLogonAnimation|0',
-  'HKLM\OFFSW\Microsoft\Windows NT\CurrentVersion\Winlogon|EnableFirstLogonAnimation|0',
-  'HKLM\OFFSW\Policies\Microsoft\Windows\CloudContent|DisableWindowsConsumerFeatures|1',
-  'HKLM\OFFSW\Policies\Microsoft\Windows\CloudContent|DisableCloudOptimizedContent|1',
-  'HKLM\OFFSW\Policies\Microsoft\Windows\OneDrive|DisableFileSyncNGSC|1',
-  'HKLM\OFFSW\Policies\Microsoft\Windows\OOBE|DisablePrivacyExperience|1',
-  # Defender real-time scanning is the biggest first-boot slowdown in an emulator
   'HKLM\OFFSW\Policies\Microsoft\Windows Defender|DisableAntiSpyware|1',
   'HKLM\OFFSW\Policies\Microsoft\Windows Defender\Real-Time Protection|DisableRealtimeMonitoring|1',
   'HKLM\OFFSW\Policies\Microsoft\Windows Defender\Real-Time Protection|DisableOnAccessProtection|1',
   'HKLM\OFFSW\Policies\Microsoft\Windows Defender\Spynet|SpynetReporting|0',
-  'HKLM\OFFSW\Policies\Microsoft\Windows\System|EnableSmartScreen|0',
-  # no background compatibility/telemetry work on first boot
-  'HKLM\OFFSW\Policies\Microsoft\Windows\AppCompat|DisableInventory|1',
-  'HKLM\OFFSW\Policies\Microsoft\Windows\AppCompat|AITEnable|0',
-  'HKLM\OFFSW\Policies\Microsoft\Windows\DataCollection|AllowTelemetry|0',
-  'HKLM\OFFSY\ControlSet001\Control\Session Manager\Memory Management\PrefetchParameters|EnablePrefetcher|0',
-  'HKLM\OFFSY\ControlSet001\Control\Session Manager\Memory Management\PrefetchParameters|EnableSuperfetch|0',
-  'HKLM\OFFSY\ControlSet001\Control\Session Manager\Power|HiberbootEnabled|0',
-  'HKLM\OFFSY\ControlSet001\Control\Power|HibernateEnabled|0'
+  'HKLM\OFFSW\Policies\Microsoft\Windows\System|EnableSmartScreen|0'
 )
 foreach ($t in $tw) { $k,$n,$v = $t -split '\|'; reg add $k /v $n /t REG_DWORD /d $v /f | Out-Null }
-foreach ($s in 'WinDefend','WdNisSvc','Sense','SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','lfsvc','RetailDemo','WerSvc','PcaSvc','DPS','WdiServiceHost','WdiSystemHost','TrkWks','wuauserv','UsoSvc','WaaSMedicSvc','edgeupdate','edgeupdatem','DoSvc') {
+foreach ($s in 'WinDefend','WdNisSvc','Sense','wuauserv','UsoSvc','WaaSMedicSvc','edgeupdate','edgeupdatem','DoSvc') {
   if (Test-Path "Registry::HKLM\OFFSY\ControlSet001\Services\$s") { reg add "HKLM\OFFSY\ControlSet001\Services\$s" /v Start /t REG_DWORD /d 4 /f | Out-Null } }
 [gc]::Collect(); Start-Sleep 2
 foreach ($h in 'HKLM\OFFSY','HKLM\OFFSW') { for ($i=0; $i -lt 5; $i++) { reg unload $h; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 3 } }
 $global:LASTEXITCODE = 0
-# Scheduled jobs that hammer the disk right after first sign-in
-foreach ($t in 'Microsoft\Windows\Application Experience','Microsoft\Windows\Customer Experience Improvement Program','Microsoft\Windows\Defrag','Microsoft\Windows\Maintenance','Microsoft\Windows\Windows Defender','Microsoft\Windows\DiskDiagnostic','Microsoft\Windows\Feedback','Microsoft\Windows\WindowsUpdate','Microsoft\Windows\UpdateOrchestrator') {
+foreach ($t in 'Microsoft\Windows\Windows Defender','Microsoft\Windows\WindowsUpdate','Microsoft\Windows\UpdateOrchestrator','Microsoft\Windows\WaaSMedic') {
   $tp = "W:\Windows\System32\Tasks\$t"; if (Test-Path $tp) { Remove-Item $tp -Recurse -Force -ErrorAction SilentlyContinue } }
 
 Log "Local account in OOBE (Microsoft account bypass)"
@@ -79,9 +62,6 @@ New-Item -ItemType Directory W:\Windows\Panther -Force | Out-Null
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
       <OOBE>
         <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
-        <HideEULAPage>true</HideEULAPage>
-        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
-        <ProtectYourPC>3</ProtectYourPC>
       </OOBE>
     </component>
   </settings>
@@ -101,11 +81,6 @@ bcdboot W:\Windows /s S: /f UEFI
 if ($LASTEXITCODE) { throw 'bcdboot failed' }
 New-Item -ItemType Directory S:\EFI\Boot -Force | Out-Null
 Copy-Item W:\Windows\Boot\EFI\bootmgfw.efi S:\EFI\Boot\BOOTAA64.EFI -Force
-# No boot spinner animation work, no boot menu wait
-bcdedit /store S:\EFI\Microsoft\Boot\BCD /set "{default}" bootux disabled
-bcdedit /store S:\EFI\Microsoft\Boot\BCD /set "{default}" quietboot yes
-bcdedit /store S:\EFI\Microsoft\Boot\BCD /timeout 0
-$global:LASTEXITCODE = 0
 Get-ChildItem S:\EFI -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
 Get-PSDrive W | Format-Table Name, Used, Free
 

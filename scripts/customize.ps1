@@ -37,14 +37,6 @@ SetReg $wu WUServer REG_SZ 'http://127.0.0.1'; SetReg $wu WUStatusServer REG_SZ 
 SetReg "$wu\AU" NoAutoUpdate REG_DWORD 1; SetReg "$wu\AU" UseWUServer REG_DWORD 1
 # Installs in a VM/UTM (no TPM/Secure Boot). Not visible in Windows.
 foreach ($n in 'BypassTPMCheck','BypassSecureBootCheck','BypassRAMCheck','BypassStorageCheck','BypassCPUCheck') { SetReg 'HKLM\zSYS\Setup\LabConfig' $n REG_DWORD 1 }
-# Speed for UTM SE (invisible: no apps, logos, theme or settings pages change)
-foreach ($s in 'SysMain','WSearch','DiagTrack','dmwappushservice','MapsBroker','lfsvc','RetailDemo','WerSvc','PcaSvc','DPS','WdiServiceHost','WdiSystemHost','TrkWks') {
-  if (Test-Path "Registry::HKLM\zSYS\ControlSet001\Services\$s") { TryReg "HKLM\zSYS\ControlSet001\Services\$s" Start REG_DWORD 4 } }
-TryReg 'HKLM\zSYS\ControlSet001\Control\Power' HibernateEnabled REG_DWORD 0
-TryReg 'HKLM\zSYS\ControlSet001\Control\Session Manager\Power' HiberbootEnabled REG_DWORD 0
-TryReg 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\ReserveManager' ShippedWithReserves REG_DWORD 0
-TryReg 'HKLM\zSOFT\Policies\Microsoft\Windows\DataCollection' AllowTelemetry REG_DWORD 0
-TryReg 'HKLM\zSOFT\Microsoft\Windows\CurrentVersion\Policies\System' DelayedDesktopSwitchTimeout REG_DWORD 0
 [gc]::Collect(); Start-Sleep 3
 Unload HKLM\zSYS; Unload HKLM\zSOFT
 # Remove the Windows Update scheduled tasks and the Update Orchestrator's reboot/scan tasks
