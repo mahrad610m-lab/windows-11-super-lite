@@ -3,8 +3,14 @@ on:
   workflow_dispatch:
     inputs:
       uup_id:
-        description: UUP dump build id (Windows 11 25H2 arm64)
-        default: 637f8dc6-97d4-431d-a8ee-31880eacca66
+        description: UUP dump build id (Windows 11 arm64)
+        default: 24a862ea-4c82-4662-abc5-f8e164351990
+      ver:
+        description: Windows version label (23H2 = 22631)
+        default: 23H2
+      make_disk:
+        description: Build the ready-installed UTM disk right after
+        default: "true"
       run_test:
         description: Boot it in a VM and screenshot the desktop
         default: "true"
@@ -13,6 +19,7 @@ on:
         default: ""
 permissions:
   contents: write
+  actions: write
 jobs:
   build:
     if: ${{ inputs.test_tag == '' }}
@@ -34,7 +41,7 @@ jobs:
         with:
           path: C:\w\uup\*.ISO
           key: uup-iso-${{ inputs.uup_id }}-v1
-      - name: Get Windows 11 25H2 ARM64 from Microsoft (UUP)
+      - name: Get Windows 11 ARM64 from Microsoft (UUP)
         if: steps.isocache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
@@ -87,8 +94,8 @@ jobs:
           Invoke-WebRequest "https://msdl.microsoft.com/download/symbols/oscdimg.exe/3D44737265000/oscdimg.exe" -OutFile C:\w\oscdimg.exe
           $efi = 'C:\w\iso\efi\microsoft\boot\efisys_noprompt.bin'
           if (-not (Test-Path $efi)) { $efi = 'C:\w\iso\efi\microsoft\boot\efisys.bin' }
-          & C:\w\oscdimg.exe -m -o -u2 -udfver102 -lW11_SUPERLITE "-bootdata:1#pEF,e,b$efi" C:\w\iso C:\w\Windows11_SuperLite_25H2_ARM64.iso
-          Get-Item C:\w\Windows11_SuperLite_25H2_ARM64.iso | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB)}}
+          & C:\w\oscdimg.exe -m -o -u2 -udfver102 -lW11_SUPERLITE "-bootdata:1#pEF,e,b$efi" C:\w\iso C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso
+          Get-Item C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB)}}
       - name: Save to private release
         id: rel
         shell: bash
@@ -96,11 +103,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /c/w
-          sha256sum Windows11_SuperLite_25H2_ARM64.iso > SHA256.txt
-          split -b 1900m -d Windows11_SuperLite_25H2_ARM64.iso Windows11_SuperLite_25H2_ARM64.iso.part
+          sha256sum Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso > SHA256.txt
+          split -b 1900m -d Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso.part
           tag="build-${{ github.run_number }}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows 11 Super Lite 25H2 ARM64 (build ${{ github.run_number }}, untested)" --notes "Personal use only. Join parts: copy /b part00+part01 ... or cat parts > iso." Windows11_SuperLite_25H2_ARM64.iso.part* SHA256.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows 11 Super Lite ${{ inputs.ver }} ARM64 (build ${{ github.run_number }}, untested)" --notes "Personal use only. Join parts: copy /b part00+part01 ... or cat parts > iso." Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso.part* SHA256.txt
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.make_disk }}" = "true" ]; then gh workflow run disk.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f iso_tag="$tag" -f ver="${{ inputs.ver }}" -f run_test=true; fi
   test:
     needs: build
     if: ${{ always() && inputs.run_test == 'true' && (inputs.test_tag != '' || needs.build.result == 'success') }}
@@ -115,10 +123,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "${{ inputs.test_tag || needs.build.outputs.tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
-          cat Windows11_SuperLite_25H2_ARM64.iso.part* > Windows11_SuperLite_25H2_ARM64.iso && rm *.part*
+          cat Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso.part* > Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso && rm *.part*
           sha256sum -c SHA256.txt
       - name: Boot and screenshot
-        run: timeout 340m ./test/run-vm.sh Windows11_SuperLite_25H2_ARM64.iso || true
+        run: timeout 340m ./test/run-vm.sh Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
