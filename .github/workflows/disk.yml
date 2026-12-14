@@ -43,7 +43,7 @@ jobs:
         run: |
           choco install qemu -y --no-progress | Out-Null
           $qi = Get-ChildItem 'C:\Program Files\qemu' -Filter qemu-img.exe -Recurse | Select-Object -First 1
-          & $qi.FullName convert -p -c -O qcow2 -o compression_type=zlib,cluster_size=262144 C:\w\disk.vhdx C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
+          & $qi.FullName convert -p -c -O qcow2 -o compression_type=zlib,cluster_size=65536 C:\w\disk.vhdx C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           if ($LASTEXITCODE) { throw 'convert failed' }
           & $qi.FullName info C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           Remove-Item C:\w\disk.vhdx
