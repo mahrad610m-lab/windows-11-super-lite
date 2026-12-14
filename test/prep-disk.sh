@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs Windows' first boot (device setup + audit mode + sysprep /oobe /shutdown) on the runner.
+# Exits 0 only if Windows shut itself down before the time limit.
+set -u
+DISK="$1"; OUT=shots; mkdir -p "$OUT"
+truncate -s 64M efi.img vars.img
+dd if=test/QEMU_EFI.fd of=efi.img conv=notrunc status=none
+START=$(date +%s)
+qemu-system-aarch64 -M virt -accel tcg,thread=multi -cpu max,pauth-impdef=on,sve=off -smp 4 -m 4096 \
+  -drive if=pflash,format=raw,readonly=on,file=efi.img -drive if=pflash,format=raw,file=vars.img \
+  -device ramfb -device qemu-xhci -device usb-kbd -device usb-tablet \
+  -drive if=none,id=hd,file="$DISK",format=qcow2,cache=writeback -device virtio-blk-pci,drive=hd,bootindex=0 \
+  -display none -monitor unix:/tmp/mon,server,nowait -nic none &
+QPID=$!
+while kill -0 $QPID 2>/dev/null; do
+  sleep 300
+  m=$(( ($(date +%s)-START)/60 ))
+  echo "screendump /tmp/s.ppm" | socat - unix-connect:/tmp/mon >/dev/null 2>&1; sleep 3
+  [ -f /tmp/s.ppm ] && convert /tmp/s.ppm "$OUT/prep-$(printf %03d $m)min.png" && echo "prep shot at ${m} min"
+  if [ $m -ge ${MAX_MIN:-320} ]; then echo "TIME LIMIT: Windows did not finish first boot"; kill $QPID; sleep 5; exit 1; fi
+done
+wait $QPID; echo "Windows shut down after $(( ($(date +%s)-START)/60 )) min"

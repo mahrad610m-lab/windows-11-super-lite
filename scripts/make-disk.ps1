@@ -55,7 +55,10 @@ foreach ($t in 'Microsoft\Windows\Windows Defender','Microsoft\Windows\WindowsUp
 
 Log "Local account in OOBE (Microsoft account bypass)"
 New-Item -ItemType Directory W:\Windows\Panther -Force | Out-Null
-@'
+# First boot runs on GitHub: Windows does its slow device setup ('Getting ready'), boots once
+# into audit mode, then sysprep /oobe /shutdown (no generalize). The user's first boot starts at
+# the normal OOBE (with the 'Hi' screen), already past device setup.
+$oobe = @'
 <?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend">
   <settings pass="oobeSystem">
@@ -63,6 +66,33 @@ New-Item -ItemType Directory W:\Windows\Panther -Force | Out-Null
       <OOBE>
         <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
       </OOBE>
+    </component>
+  </settings>
+</unattend>
+'@
+$oobe | Set-Content W:\Windows\Panther\final.xml -Encoding utf8
+@'
+<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <Reseal>
+        <Mode>Audit</Mode>
+      </Reseal>
+    </component>
+  </settings>
+  <settings pass="auditUser">
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Path>cmd /c echo prepared&gt; C:\Windows\Panther\prepared.txt</Path>
+        </RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>2</Order>
+          <Path>C:\Windows\System32\Sysprep\sysprep.exe /oobe /shutdown /quiet /unattend:C:\Windows\Panther\final.xml</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
     </component>
   </settings>
 </unattend>
