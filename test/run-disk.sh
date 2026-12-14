@@ -21,4 +21,5 @@ while kill -0 $QPID 2>/dev/null; do
     echo "shot at ${m} min"
   fi
   ls -1 $OUT/t*.png 2>/dev/null | head -n -60 | xargs -r rm -f
+  if [ $(( ($(date +%s)-START)/60 )) -ge ${MAX_MIN:-120} ]; then echo "time limit, stopping VM"; kill $QPID; fi
 done
