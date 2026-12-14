@@ -34,6 +34,26 @@ reg add "HKLM\OFFSW\Microsoft\Windows\CurrentVersion\OOBE" /v BypassNRO /t REG_D
 [gc]::Collect(); Start-Sleep 2
 for ($i=0; $i -lt 5; $i++) { reg unload HKLM\OFFSW; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 3 }
 
+Log "Local account in OOBE (Microsoft account bypass)"
+New-Item -ItemType Directory W:\Windows\Panther -Force | Out-Null
+@'
+<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <OOBE>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+      </OOBE>
+    </component>
+  </settings>
+</unattend>
+'@ | Set-Content W:\Windows\Panther\unattend.xml -Encoding utf8
+
+Log "Smaller disk: drop the recovery image (Winre.wim) and leftovers"
+Remove-Item W:\Windows\System32\Recovery\Winre.wim -Force -ErrorAction SilentlyContinue
+Remove-Item W:\Windows\SoftwareDistribution\Download\* -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item W:\Windows\Temp\* -Recurse -Force -ErrorAction SilentlyContinue
+
 Log "Boot files (ARM64, from the image itself)"
 bcdboot W:\Windows /s S: /f UEFI
 if ($LASTEXITCODE) { throw 'bcdboot failed' }
