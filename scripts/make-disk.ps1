@@ -53,6 +53,9 @@ Log "Smaller disk: drop the recovery image (Winre.wim) and leftovers"
 Remove-Item W:\Windows\System32\Recovery\Winre.wim -Force -ErrorAction SilentlyContinue
 Remove-Item W:\Windows\SoftwareDistribution\Download\* -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item W:\Windows\Temp\* -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item W:\Windows\WinSxS\ManifestCache\* -Force -ErrorAction SilentlyContinue
+Remove-Item W:\Windows\WinSxS\Backup\* -Force -ErrorAction SilentlyContinue
+Remove-Item W:\Windows\Logs\* -Recurse -Force -ErrorAction SilentlyContinue
 
 Log "Boot files (ARM64, from the image itself)"
 bcdboot W:\Windows /s S: /f UEFI
