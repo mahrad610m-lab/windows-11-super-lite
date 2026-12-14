@@ -3,7 +3,7 @@
 set -u
 ISO="$1"; OUT=shots; mkdir -p "$OUT"
 truncate -s 64M efi.img vars.img
-dd if=/usr/share/qemu-efi-aarch64/QEMU_EFI.fd of=efi.img conv=notrunc status=none
+dd if=test/QEMU_EFI.fd of=efi.img conv=notrunc status=none
 qemu-img create -f qcow2 disk.qcow2 40G >/dev/null
 mkfs.vfat -C unattend.img 1440 >/dev/null && mcopy -i unattend.img test/autounattend.xml ::/autounattend.xml
 START=$(date +%s)

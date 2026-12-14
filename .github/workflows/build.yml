@@ -8,10 +8,14 @@ on:
       run_test:
         description: Boot it in a VM and screenshot the desktop
         default: "true"
+      test_tag:
+        description: Only test this existing release tag (skip build)
+        default: ""
 permissions:
   contents: write
 jobs:
   build:
+    if: ${{ inputs.test_tag == '' }}
     runs-on: windows-latest
     timeout-minutes: 300
     outputs:
@@ -99,7 +103,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
   test:
     needs: build
-    if: ${{ inputs.run_test == 'true' }}
+    if: ${{ always() && inputs.run_test == 'true' && (inputs.test_tag != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
@@ -110,7 +114,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ needs.build.outputs.tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
+          gh release download "${{ inputs.test_tag || needs.build.outputs.tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
           cat Windows11_SuperLite_25H2_ARM64.iso.part* > Windows11_SuperLite_25H2_ARM64.iso && rm *.part*
           sha256sum -c SHA256.txt
       - name: Boot and screenshot
