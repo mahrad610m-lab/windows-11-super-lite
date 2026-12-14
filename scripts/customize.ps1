@@ -55,7 +55,9 @@ Log "Component cleanup (smaller, nothing visible changes)"
 & dism.exe /English /Image:$mnt /Cleanup-Image /StartComponentCleanup /ResetBase
 Dism /Unmount-Image /MountDir:$mnt /Commit
 Set-ItemProperty $wim -Name IsReadOnly -Value $false; Remove-Item -Force $wim
-Dism /Export-Image /SourceImageFile:$base\pro.wim /SourceIndex:1 /DestinationImageFile:$wim /Compress:max
+Log "Recompress to install.esd (smaller ISO, same Windows)"
+$esd = Join-Path $Src "sources\install.esd"
+Dism /Export-Image /SourceImageFile:$base\pro.wim /SourceIndex:1 /DestinationImageFile:$esd /Compress:recovery /CheckIntegrity
 Remove-Item -Force $base\pro.wim
 
 Log "Boot image: drivers + VM check bypass"
@@ -68,4 +70,4 @@ foreach ($n in 'BypassTPMCheck','BypassSecureBootCheck','BypassRAMCheck','Bypass
 Unload HKLM\zSYS
 Dism /Unmount-Image /MountDir:$mnt /Commit
 Log "Done"
-Get-ChildItem (Join-Path $Src 'sources') -Filter *.wim | Format-Table Name, Length
+Get-ChildItem (Join-Path $Src 'sources') -Include *.wim,*.esd -Recurse | Format-Table Name, Length
