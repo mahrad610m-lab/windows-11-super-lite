@@ -8,7 +8,7 @@ START=$(date +%s)
 qemu-system-aarch64 -M virt -accel tcg,thread=multi -cpu max,pauth-impdef=on,sve=off -smp 4 -m 4096 \
   -drive if=pflash,format=raw,readonly=on,file=efi.img -drive if=pflash,format=raw,file=vars.img \
   -device ramfb -device qemu-xhci -device usb-kbd -device usb-tablet \
-  -drive if=none,id=hd,file="$DISK",format=qcow2,cache=unsafe -device nvme,drive=hd,serial=sl01,bootindex=0 \
+  -drive if=none,id=hd,file="$DISK",format=qcow2,cache=unsafe $( [ "${IFACE:-nvme}" = virtio ] && echo "-device virtio-blk-pci,drive=hd,bootindex=0" || echo "-device nvme,drive=hd,serial=sl01,bootindex=0" ) \
   -display none -monitor unix:/tmp/mon,server,nowait -nic none &
 QPID=$!
 while kill -0 $QPID 2>/dev/null; do

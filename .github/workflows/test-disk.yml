@@ -1,0 +1,38 @@
+name: Boot-test a ready-installed disk
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag of the disk
+        default: disk-2
+      iface:
+        description: nvme or virtio
+        default: virtio
+      minutes:
+        description: How long to run
+        default: '150'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-utils socat imagemagick >/dev/null
+      - name: Fetch disk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*'
+          cat *.part* > disk.qcow2 && rm *.part* && ls -l disk.qcow2
+      - name: Boot and screenshot
+        env:
+          IFACE: ${{ inputs.iface }}
+          MAX_MIN: ${{ inputs.minutes }}
+        run: ./test/run-disk.sh disk.qcow2 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: disk-test-shots
+          path: shots/
+          retention-days: 7
