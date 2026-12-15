@@ -121,7 +121,7 @@ jobs:
           cat Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2.part* > Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2 && rm *.part*
           sha256sum -c SHA256.txt
       - name: Boot and screenshot
-        run: IFACE=virtio MAX_MIN=60 timeout 80m ./test/run-disk.sh Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2 || true
+        run: IFACE=nvme MAX_MIN=60 timeout 80m ./test/run-disk.sh Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
