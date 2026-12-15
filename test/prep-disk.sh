@@ -17,6 +17,9 @@ while kill -0 $QPID 2>/dev/null; do
   m=$(( ($(date +%s)-START)/60 ))
   echo "screendump /tmp/s.ppm" | socat - unix-connect:/tmp/mon >/dev/null 2>&1; sleep 3
   [ -f /tmp/s.ppm ] && convert /tmp/s.ppm "$OUT/prep-$(printf %03d $m)min.png" && echo "prep shot at ${m} min"
+  h=$(md5sum /tmp/s.ppm 2>/dev/null | cut -c1-32); [ -z "${FIRST:-}" ] && FIRST=$h
+  [ "$h" != "$FIRST" ] && CHANGED=1
+  if [ $m -ge 40 ] && [ -z "${CHANGED:-}" ]; then echo "FROZEN: screen unchanged since boot (stuck at firmware), stopping early"; kill $QPID; sleep 5; exit 2; fi
   if [ $m -ge ${MAX_MIN:-320} ]; then echo "TIME LIMIT: Windows did not finish first boot"; kill $QPID; sleep 5; exit 1; fi
 done
 wait $QPID; echo "Windows shut down after $(( ($(date +%s)-START)/60 )) min"
