@@ -90,6 +90,10 @@ $oobe | Set-Content W:\Windows\Panther\final.xml -Encoding utf8
         </RunSynchronousCommand>
         <RunSynchronousCommand wcm:action="add">
           <Order>2</Order>
+          <Path>cmd /c del /f /s /q C:\Windows\Temp\* &amp; defrag C: /L</Path>
+        </RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>3</Order>
           <Path>C:\Windows\System32\Sysprep\sysprep.exe /oobe /shutdown /quiet /unattend:C:\Windows\Panther\final.xml</Path>
         </RunSynchronousCommand>
       </RunSynchronous>
