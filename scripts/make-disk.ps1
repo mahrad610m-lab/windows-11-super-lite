@@ -7,6 +7,10 @@ function Log($m) { Write-Host "== $m" }
 $m = Mount-DiskImage $Iso -PassThru; $dl = ($m | Get-Volume).DriveLetter
 $img = "${dl}:\sources\install.esd"; if (-not (Test-Path $img)) { $img = "${dl}:\sources\install.wim" }
 Log "Image $img"; Dism /Get-ImageInfo /ImageFile:$img
+$idx = 1
+$pro = Get-WindowsImage -ImagePath $img | Where-Object { $_.ImageName -eq 'Windows 10 Pro' -or $_.ImageName -eq 'Windows 11 Pro' } | Select-Object -First 1
+if ($pro) { $idx = $pro.ImageIndex }
+Log "Using index $idx ($($pro.ImageName))"
 
 Log "Create 64 GB dynamic VHDX (GPT: EFI, MSR, Windows)"
 @"
@@ -25,7 +29,7 @@ assign letter=W
 diskpart /s C:\w\dp1.txt; if ($LASTEXITCODE) { throw 'diskpart failed' }
 
 Log "Apply Windows ($Arch)"
-Dism /Apply-Image /ImageFile:$img /Index:1 /ApplyDir:W:\
+Dism /Apply-Image /ImageFile:$img /Index:$idx /ApplyDir:W:\
 if ($LASTEXITCODE) { Get-Content C:\Windows\Logs\DISM\dism.log -Tail 80; throw 'apply failed' }
 Dismount-DiskImage $Iso | Out-Null
 
