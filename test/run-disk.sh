@@ -4,8 +4,8 @@ set -u
 DISK="$1"; OUT=shots; mkdir -p "$OUT"
 START=$(date +%s)
 if [ "${ARCH:-ARM64}" = x64 ]; then
-  OVC=/usr/share/OVMF/OVMF_CODE_4M.fd; [ -f $OVC ] || OVC=/usr/share/OVMF/OVMF_CODE.fd
-  OVV=/usr/share/OVMF/OVMF_VARS_4M.fd; [ -f $OVV ] || OVV=/usr/share/OVMF/OVMF_VARS.fd
+  OVC=test/OVMF_X64_CODE.fd
+  OVV=test/OVMF_X64_VARS.fd
   cp $OVV vars.img
   qemu-system-x86_64 -M q35 $( [ -w /dev/kvm ] && [ "${NOKVM:-0}" != 1 ] && echo "-accel kvm -cpu host" || echo "-accel tcg,thread=multi -cpu ${CPU:-max}" ) -smp ${SMP:-4} -m ${MEM:-4096} \
   -drive if=pflash,format=raw,readonly=on,file=$OVC -drive if=pflash,format=raw,file=vars.img \
