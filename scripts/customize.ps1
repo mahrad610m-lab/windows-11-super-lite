@@ -1,6 +1,6 @@
 # Windows 11 Super Lite: stock look and apps, Windows 11 25H2 ARM64 with ONLY Windows Update removed (personal use).
 # No logos, theme, apps or settings changed. Also adds invisible UTM support: virtio ARM64 drivers + hardware-check bypass so it installs in a VM.
-param([string]$Src = "C:\w\iso", [string]$Drv = "C:\w\drivers")
+param([string]$Src = "C:\w\iso", [string]$Drv = "C:\w\drivers", [string]$Os = "11")
 $ErrorActionPreference = 'Stop'
 # DISM can't mount into a junction (C:\w -> D:\w on big runners): use the real folder
 $base = 'C:\w'; $it = Get-Item $base; if ($it.LinkType -eq 'Junction') { $base = @($it.Target)[0] }
@@ -18,9 +18,9 @@ $wim = Join-Path $Src "sources\install.wim"
 $info = & dism.exe /English /Get-ImageInfo /ImageFile:$wim
 $info | Write-Host
 $idx = $null; $cur = $null
-foreach ($l in $info) { if ($l -match '^Index : (\d+)') { $cur = $Matches[1] }; if ($l -match '^Name : Windows 11 Pro$') { $idx = $cur } }
-if (-not $idx) { throw 'Windows 11 Pro not found in install.wim' }
-Log "Using Windows 11 Pro, index $idx"
+foreach ($l in $info) { if ($l -match '^Index : (\d+)') { $cur = $Matches[1] }; if ($l -match "^Name : Windows $Os Pro$") { $idx = $cur } }
+if (-not $idx) { throw "Windows $Os Pro not found in install.wim" }
+Log "Using Windows $Os Pro, index $idx"
 Dism /Export-Image /SourceImageFile:$wim /SourceIndex:$idx /DestinationImageFile:$base\pro.wim /Compress:none
 Dism /Mount-Image /ImageFile:$base\pro.wim /Index:1 /MountDir:$mnt
 

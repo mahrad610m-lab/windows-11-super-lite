@@ -8,6 +8,9 @@ on:
       ver:
         description: Version label in the ISO file name (25H2 or 23H2)
         default: 25H2
+      os:
+        description: Windows 10 or 11
+        default: "11"
       run_test:
         description: Boot the disk in a VM and screenshot it
         default: "true"
@@ -33,19 +36,19 @@ jobs:
         run: |
           cd /c/w
           gh release download "${{ inputs.iso_tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
-          cat Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso.part* > Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso && rm *.part*
+          cat Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso.part* > Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso && rm *.part*
           sha256sum -c SHA256.txt
       - name: Install Windows onto a virtual disk
         shell: pwsh
-        run: ./scripts/make-disk.ps1 -Iso C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.iso -Out C:\w\disk.vhdx
+        run: ./scripts/make-disk.ps1 -Iso C:\w\Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso -Out C:\w\disk.vhdx
       - name: Convert to UTM disk (qcow2, compressed)
         shell: pwsh
         run: |
           choco install qemu -y --no-progress | Out-Null
           $qi = Get-ChildItem 'C:\Program Files\qemu' -Filter qemu-img.exe -Recurse | Select-Object -First 1
-          & $qi.FullName convert -p -c -O qcow2 -o compression_type=zlib,cluster_size=65536 C:\w\disk.vhdx C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
+          & $qi.FullName convert -p -c -O qcow2 -o compression_type=zlib,cluster_size=65536 C:\w\disk.vhdx C:\w\Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           if ($LASTEXITCODE) { throw 'convert failed' }
-          & $qi.FullName info C:\w\Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
+          & $qi.FullName info C:\w\Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           Remove-Item C:\w\disk.vhdx
       - name: Save to private release
         id: rel
@@ -54,11 +57,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /c/w
-          f=Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
+          f=Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           sha256sum $f > SHA256.txt; ls -l $f
           split -b 1900m -d $f $f.part
           tag="disk-${{ github.run_number }}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows 11 Super Lite ready-installed UTM disk ${{ inputs.ver }} (disk ${{ github.run_number }}, untested)" --notes "Personal use only. Join: cat parts > $f. Import into UTM as VirtIO drive." $f.part* SHA256.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows ${{ inputs.os }} Super Lite ready-installed UTM disk ${{ inputs.ver }} (disk ${{ github.run_number }}, untested)" --notes "Personal use only. Join: cat parts > $f. Import into UTM as VirtIO drive." $f.part* SHA256.txt
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
   prepare:
     needs: disk
@@ -82,7 +85,7 @@ jobs:
         run: MAX_MIN=320 ./test/prep-disk.sh raw.qcow2
       - name: Compress
         run: |
-          f=Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
+          f=Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           qemu-img convert -p -c -O qcow2 -o compression_type=zlib,cluster_size=65536 raw.qcow2 $f && rm raw.qcow2
           qemu-img info $f; sha256sum $f > SHA256.txt
           # one single file too (GitHub releases cap files at 2 GB, so the release keeps parts)
@@ -94,9 +97,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          f=Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2
+          f=Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2
           tag="${{ needs.disk.outputs.tag }}-ready"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows 11 ${{ inputs.ver }} UTM disk, first boot done (${{ needs.disk.outputs.tag }})" --notes "Device setup already finished; starts at OOBE. Single file: $(cat SINGLE_FILE_LINK.txt). Or join: cat parts > $f. UTM/AOK VM: VirtIO drive." $f.part* SHA256.txt SINGLE_FILE_LINK.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows ${{ inputs.os }} ${{ inputs.ver }} UTM disk, first boot done (${{ needs.disk.outputs.tag }})" --notes "Device setup already finished; starts at OOBE. Single file: $(cat SINGLE_FILE_LINK.txt). Or join: cat parts > $f. UTM/AOK VM: VirtIO drive." $f.part* SHA256.txt SINGLE_FILE_LINK.txt
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -118,10 +121,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "${{ needs.prepare.outputs.tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
-          cat Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2.part* > Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2 && rm *.part*
+          cat Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2.part* > Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2 && rm *.part*
           sha256sum -c SHA256.txt
       - name: Boot and screenshot
-        run: IFACE=nvme MAX_MIN=60 timeout 80m ./test/run-disk.sh Windows11_SuperLite_${{ inputs.ver }}_ARM64.qcow2 || true
+        run: IFACE=nvme MAX_MIN=60 timeout 80m ./test/run-disk.sh Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.qcow2 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
