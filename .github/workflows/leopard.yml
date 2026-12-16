@@ -24,6 +24,7 @@ jobs:
           curl -fL --retry 5 --retry-delay 15 -o L.zip "https://archive.org/download/mac-os-x-10.5-leopard-ppc-qemu/MacOSLeopard.zip"
           ls -l L.zip; unzip -o L.zip && rm L.zip; ls -l; cat *.bat || true
       - name: Slim it (printer drivers, extra languages, caches) and zero free space
+        continue-on-error: true
         run: |
           cd ~/l
           L=$(sudo losetup -fP --show MacOSLeopard.img); sleep 2; lsblk -o NAME,SIZE,FSTYPE $L
