@@ -1,12 +1,15 @@
-name: Build Windows Super Lite (ARM64)
+name: Build Windows Super Lite
 on:
   workflow_dispatch:
     inputs:
       os:
         description: Windows 10 or 11
         default: "11"
+      arch:
+        description: ARM64 or x64
+        default: ARM64
       uup_id:
-        description: UUP dump build id (arm64)
+        description: UUP dump build id (same arch)
         default: 24a862ea-4c82-4662-abc5-f8e164351990
       ver:
         description: Windows version label (23H2 = 22631)
@@ -75,9 +78,9 @@ jobs:
           if ((Get-Item virtio.iso).Length -lt 500MB) { throw 'virtio download failed' }
           7z x virtio.iso -ovirtio -y | Out-Null
           New-Item -ItemType Directory drivers | Out-Null
-          Get-ChildItem virtio -Directory -Recurse | Where-Object { $_.Name -eq 'ARM64' -and $_.Parent.Name -eq 'w${{ inputs.os }}' } | ForEach-Object {
+          Get-ChildItem virtio -Directory -Recurse | Where-Object { $_.Name -eq $(if ('${{ inputs.arch }}' -eq 'x64') {'amd64'} else {'ARM64'}) -and $_.Parent.Name -eq 'w${{ inputs.os }}' } | ForEach-Object {
             $n = $_.Parent.Parent.Name; Copy-Item $_.FullName "drivers\$n" -Recurse; Write-Host "driver $n" }
-          if (-not (Get-ChildItem drivers -Directory)) { Get-ChildItem virtio -Directory -Recurse | Where-Object { $_.Name -eq 'ARM64' -and $_.Parent.Name -eq 'w11' } | ForEach-Object {
+          if (-not (Get-ChildItem drivers -Directory)) { Get-ChildItem virtio -Directory -Recurse | Where-Object { $_.Name -eq $(if ('${{ inputs.arch }}' -eq 'x64') {'amd64'} else {'ARM64'}) -and $_.Parent.Name -eq 'w11' } | ForEach-Object {
             $n = $_.Parent.Parent.Name; Copy-Item $_.FullName "drivers\$n" -Recurse; Write-Host "driver (w11 fallback) $n" } }
           Remove-Item virtio.iso; Remove-Item virtio -Recurse -Force
       - name: Unpack ISO
@@ -99,8 +102,8 @@ jobs:
           Invoke-WebRequest "https://msdl.microsoft.com/download/symbols/oscdimg.exe/3D44737265000/oscdimg.exe" -OutFile C:\w\oscdimg.exe
           $efi = 'C:\w\iso\efi\microsoft\boot\efisys_noprompt.bin'
           if (-not (Test-Path $efi)) { $efi = 'C:\w\iso\efi\microsoft\boot\efisys.bin' }
-          & C:\w\oscdimg.exe -m -o -u2 -udfver102 -lW${{ inputs.os }}_SUPERLITE "-bootdata:1#pEF,e,b$efi" C:\w\iso C:\w\Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso
-          Get-Item C:\w\Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB)}}
+          & C:\w\oscdimg.exe -m -o -u2 -udfver102 -lW${{ inputs.os }}_SUPERLITE "-bootdata:1#pEF,e,b$efi" C:\w\iso C:\w\Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso
+          Get-Item C:\w\Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB)}}
       - name: Save to private release
         id: rel
         shell: bash
@@ -108,12 +111,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /c/w
-          sha256sum Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso > SHA256.txt
-          split -b 1900m -d Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso.part
+          sha256sum Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso > SHA256.txt
+          split -b 1900m -d Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso.part
           tag="build-${{ github.run_number }}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows ${{ inputs.os }} Super Lite ${{ inputs.ver }} ARM64 (build ${{ github.run_number }}, untested)" --notes "Personal use only. Join parts: copy /b part00+part01 ... or cat parts > iso." Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso.part* SHA256.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows ${{ inputs.os }} Super Lite ${{ inputs.ver }} ${{ inputs.arch }} (build ${{ github.run_number }}, untested)" --notes "Personal use only. Join parts: copy /b part00+part01 ... or cat parts > iso." Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso.part* SHA256.txt
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [ "${{ inputs.make_disk }}" = "true" ]; then gh workflow run disk.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f iso_tag="$tag" -f ver="${{ inputs.ver }}" -f os="${{ inputs.os }}" -f run_test=true; fi
+          if [ "${{ inputs.make_disk }}" = "true" ]; then gh workflow run disk.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f iso_tag="$tag" -f ver="${{ inputs.ver }}" -f os="${{ inputs.os }}" -f arch="${{ inputs.arch }}" -f run_test=true; fi
   test:
     needs: build
     if: ${{ always() && inputs.run_test == 'true' && (inputs.test_tag != '' || needs.build.result == 'success') }}
@@ -128,10 +131,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "${{ inputs.test_tag || needs.build.outputs.tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
-          cat Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso.part* > Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso && rm *.part*
+          cat Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso.part* > Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso && rm *.part*
           sha256sum -c SHA256.txt
       - name: Boot and screenshot
-        run: timeout 340m ./test/run-vm.sh Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_ARM64.iso || true
+        run: timeout 340m ./test/run-vm.sh Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.iso || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

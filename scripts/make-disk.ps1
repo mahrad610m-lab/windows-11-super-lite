@@ -1,6 +1,7 @@
 # Applies the Super Lite Windows image straight onto a GPT virtual disk so UTM boots it without Setup.
 # Windows itself is unchanged; first boot runs normal device setup and OOBE.
-param([string]$Iso, [string]$Out = "C:\w\disk.vhdx")
+param([string]$Iso, [string]$Out = "C:\w\disk.vhdx", [string]$Arch = "ARM64")
+$pa = if ($Arch -eq 'x64') { 'amd64' } else { 'arm64' }
 $ErrorActionPreference = 'Stop'
 function Log($m) { Write-Host "== $m" }
 $m = Mount-DiskImage $Iso -PassThru; $dl = ($m | Get-Volume).DriveLetter
@@ -23,7 +24,7 @@ assign letter=W
 "@ | Set-Content C:\w\dp1.txt -Encoding ascii
 diskpart /s C:\w\dp1.txt; if ($LASTEXITCODE) { throw 'diskpart failed' }
 
-Log "Apply Windows 11 Pro"
+Log "Apply Windows ($Arch)"
 Dism /Apply-Image /ImageFile:$img /Index:1 /ApplyDir:W:\
 if ($LASTEXITCODE) { Get-Content C:\Windows\Logs\DISM\dism.log -Tail 80; throw 'apply failed' }
 Dismount-DiskImage $Iso | Out-Null
@@ -62,7 +63,7 @@ $oobe = @'
 <?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend">
   <settings pass="oobeSystem">
-    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="__PA__" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
       <OOBE>
         <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
       </OOBE>
@@ -70,19 +71,20 @@ $oobe = @'
   </settings>
 </unattend>
 '@
+$oobe = $oobe -replace '__PA__',$pa
 $oobe | Set-Content W:\Windows\Panther\final.xml -Encoding utf8
 @'
 <?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend">
   <settings pass="oobeSystem">
-    <component name="Microsoft-Windows-Deployment" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="__PA__" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
       <Reseal>
         <Mode>Audit</Mode>
       </Reseal>
     </component>
   </settings>
   <settings pass="auditUser">
-    <component name="Microsoft-Windows-Deployment" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="__PA__" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
       <RunSynchronous>
         <RunSynchronousCommand wcm:action="add">
           <Order>1</Order>
@@ -100,7 +102,7 @@ $oobe | Set-Content W:\Windows\Panther\final.xml -Encoding utf8
     </component>
   </settings>
 </unattend>
-'@ | Set-Content W:\Windows\Panther\unattend.xml -Encoding utf8
+'@ -replace '__PA__',$pa | Set-Content W:\Windows\Panther\unattend.xml -Encoding utf8
 
 Log "Smaller disk: drop the recovery image (Winre.wim) and leftovers"
 Remove-Item W:\Windows\System32\Recovery\Winre.wim -Force -ErrorAction SilentlyContinue
@@ -114,7 +116,7 @@ Log "Boot files (ARM64, from the image itself)"
 bcdboot W:\Windows /s S: /f UEFI
 if ($LASTEXITCODE) { throw 'bcdboot failed' }
 New-Item -ItemType Directory S:\EFI\Boot -Force | Out-Null
-Copy-Item W:\Windows\Boot\EFI\bootmgfw.efi S:\EFI\Boot\BOOTAA64.EFI -Force
+Copy-Item W:\Windows\Boot\EFI\bootmgfw.efi S:\EFI\Boot\$(if ($Arch -eq 'x64') {'BOOTX64.EFI'} else {'BOOTAA64.EFI'}) -Force
 Get-ChildItem S:\EFI -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
 Get-PSDrive W | Format-Table Name, Used, Free
 
