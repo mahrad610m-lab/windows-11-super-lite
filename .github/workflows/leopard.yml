@@ -1,0 +1,56 @@
+name: Mac OS X 10.5 Leopard PPC qcow2
+on:
+  workflow_dispatch:
+    inputs:
+      boot_min:
+        description: Minutes to boot-test in QEMU (0 = skip)
+        default: "25"
+permissions:
+  contents: write
+jobs:
+  leopard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Free space and tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-utils qemu-system-ppc unzip imagemagick
+          df -h /
+      - name: Download preinstalled Leopard (archive.org)
+        run: |
+          mkdir -p ~/l && cd ~/l
+          curl -fL --retry 5 --retry-delay 15 -o L.zip "https://archive.org/download/mac-os-x-10.5-leopard-ppc-qemu/MacOSLeopard.zip"
+          ls -l L.zip; unzip -o L.zip && rm L.zip; ls -l; cat *.bat || true
+      - name: Convert to compressed qcow2
+        run: |
+          cd ~/l
+          qemu-img convert -p -c -O qcow2 -o compression_type=zlib,cluster_size=65536 MacOSLeopard.img MacOSX_10.5_Leopard_PPC.qcow2
+          rm MacOSLeopard.img; qemu-img info MacOSX_10.5_Leopard_PPC.qcow2; qemu-img check MacOSX_10.5_Leopard_PPC.qcow2
+      - name: Boot test (no KVM, mac99 G4)
+        if: inputs.boot_min != '0'
+        run: |
+          cd ~/l; mkdir -p shots
+          qemu-img create -f qcow2 -F qcow2 -b MacOSX_10.5_Leopard_PPC.qcow2 test.qcow2
+          qemu-system-ppc -M mac99,via=pmu -cpu G4 -m 1024 -prom-env 'auto-boot?=true' -prom-env 'vga-ndrv?=true' \
+            -drive file=test.qcow2,format=qcow2,media=disk -boot c -g 1024x768x32 -device usb-tablet -device usb-kbd \
+            -netdev user,id=n0 -device sungem,netdev=n0 -display none -monitor unix:$HOME/l/mon.sock,server,nowait &
+          end=$(( $(date +%s) + ${{ inputs.boot_min }}*60 )); i=0
+          while [ $(date +%s) -lt $end ]; do sleep 120; i=$((i+1))
+            python3 -c "import socket,sys,time;s=socket.socket(socket.AF_UNIX);s.connect('$HOME/l/mon.sock');time.sleep(.3);s.recv(9999);s.send(b'screendump $HOME/l/shots/s$(printf %03d $i).ppm\n');time.sleep(2)" || true
+            convert shots/s$(printf %03d $i).ppm shots/s$(printf %03d $i).png 2>/dev/null && rm -f shots/*.ppm; echo "shot $i"; done
+          kill %1 || true; rm -f test.qcow2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: leopard-screenshots, path: ~/l/shots/ }
+      - name: Upload single file + release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd ~/l; f=MacOSX_10.5_Leopard_PPC.qcow2
+          stat -c %s $f > SIZE.txt; sha256sum $f > SHA256.txt
+          for i in 1 2 3; do curl -sS --max-time 3000 -F "file=@$f" https://upload.gofile.io/uploadfile -o gofile.json && jq -e '.status=="ok"' gofile.json >/dev/null && break; sleep 30; done
+          jq -r '.data.downloadPage // "upload failed"' gofile.json | tee SINGLE_FILE_LINK.txt
+          split -b 1900m -d $f $f.part; rm $f
+          tag=leopard-${{ github.run_number }}
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Mac OS X 10.5 Leopard PPC qcow2 (preinstalled)" --notes "Single file: $(cat SINGLE_FILE_LINK.txt). UTM: Emulate, PowerPC, machine mac99 (via=pmu), CPU G4, 1024 MB, import qcow2 as IDE disk." $f.part* SHA256.txt SIZE.txt SINGLE_FILE_LINK.txt
