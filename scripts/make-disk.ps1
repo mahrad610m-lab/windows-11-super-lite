@@ -1,6 +1,6 @@
 # Applies the Super Lite Windows image straight onto a GPT virtual disk so UTM boots it without Setup.
 # Windows itself is unchanged; first boot runs normal device setup and OOBE.
-param([string]$Iso, [string]$Out = "C:\w\disk.vhdx", [string]$Arch = "ARM64")
+param([string]$Iso, [string]$Out = "C:\w\disk.vhdx", [string]$Arch = "ARM64", [switch]$Stock)
 $pa = if ($Arch -eq 'x64') { 'amd64' } else { 'arm64' }
 $ErrorActionPreference = 'Stop'
 function Log($m) { Write-Host "== $m" }
@@ -39,6 +39,7 @@ reg add "HKLM\OFFSW\Microsoft\Windows\CurrentVersion\OOBE" /v BypassNRO /t REG_D
 [gc]::Collect(); Start-Sleep 2
 for ($i=0; $i -lt 5; $i++) { reg unload HKLM\OFFSW; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 3 }
 
+if (-not $Stock) {
 Log "Remove Microsoft Defender and updates (nothing else changes)"
 reg load HKLM\OFFSW W:\Windows\System32\config\SOFTWARE
 reg load HKLM\OFFSY W:\Windows\System32\config\SYSTEM
@@ -57,6 +58,8 @@ foreach ($h in 'HKLM\OFFSY','HKLM\OFFSW') { for ($i=0; $i -lt 5; $i++) { reg unl
 $global:LASTEXITCODE = 0
 foreach ($t in 'Microsoft\Windows\Windows Defender','Microsoft\Windows\WindowsUpdate','Microsoft\Windows\UpdateOrchestrator','Microsoft\Windows\WaaSMedic') {
   $tp = "W:\Windows\System32\Tasks\$t"; if (Test-Path $tp) { Remove-Item $tp -Recurse -Force -ErrorAction SilentlyContinue } }
+
+} else { Log "Stock Windows: Defender and Windows Update left as they are" }
 
 Log "Local account in OOBE (Microsoft account bypass)"
 New-Item -ItemType Directory W:\Windows\Panther -Force | Out-Null
@@ -116,9 +119,13 @@ Remove-Item W:\Windows\WinSxS\ManifestCache\* -Force -ErrorAction SilentlyContin
 Remove-Item W:\Windows\WinSxS\Backup\* -Force -ErrorAction SilentlyContinue
 Remove-Item W:\Windows\Logs\* -Recurse -Force -ErrorAction SilentlyContinue
 
-Log "Boot files (ARM64, from the image itself)"
-bcdboot W:\Windows /s S: /f UEFI
-if ($LASTEXITCODE) { throw 'bcdboot failed' }
+Log "Boot files ($Arch)"
+bcdboot W:\Windows /s S: /f UEFI /v
+if ($LASTEXITCODE) {
+  Log "Host bcdboot failed; using the image's own bcdboot"
+  & W:\Windows\System32\bcdboot.exe W:\Windows /s S: /f UEFI /v
+  if ($LASTEXITCODE) { Get-ChildItem S:\ -Recurse -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize; Get-Volume | Format-Table; throw 'bcdboot failed' }
+}
 New-Item -ItemType Directory S:\EFI\Boot -Force | Out-Null
 Copy-Item W:\Windows\Boot\EFI\bootmgfw.efi S:\EFI\Boot\$(if ($Arch -eq 'x64') {'BOOTX64.EFI'} else {'BOOTAA64.EFI'}) -Force
 Get-ChildItem S:\EFI -Recurse | Select-Object FullName, Length | Format-Table -AutoSize

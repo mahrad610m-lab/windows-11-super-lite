@@ -53,7 +53,7 @@ jobs:
           sha256sum -c SHA256.txt
       - name: Install Windows onto a virtual disk
         shell: pwsh
-        run: ./scripts/make-disk.ps1 -Iso C:\w\Windows${{ inputs.os }}_${{ inputs.name }}_${{ inputs.ver }}_${{ inputs.arch }}.iso -Out C:\w\disk.vhdx -Arch ${{ inputs.arch }}
+        run: ./scripts/make-disk.ps1 -Iso C:\w\Windows${{ inputs.os }}_${{ inputs.name }}_${{ inputs.ver }}_${{ inputs.arch }}.iso -Out C:\w\disk.vhdx -Arch ${{ inputs.arch }} ${{ inputs.name == 'Stock' && '-Stock' || '' }}
       - name: Convert to UTM disk (qcow2, compressed)
         shell: pwsh
         run: |
