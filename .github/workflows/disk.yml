@@ -137,7 +137,7 @@ jobs:
           cat Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2.part* > Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2 && rm *.part*
           sha256sum -c SHA256.txt
       - name: Boot and screenshot
-        run: ARCH=${{ inputs.arch }} IFACE=nvme NOKVM=1 SMP=2 MEM=3072 MAX_MIN=140 timeout 150m ./test/run-disk.sh Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2 || true
+        run: ARCH=${{ inputs.arch }} IFACE=nvme NOKVM=1 CPU=Skylake-Client SMP=2 MEM=3072 MAX_MIN=140 timeout 150m ./test/run-disk.sh Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
