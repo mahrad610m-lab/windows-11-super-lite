@@ -119,13 +119,13 @@ jobs:
     needs: prepare
     if: ${{ inputs.run_test == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
       - name: Tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm qemu-system-x86 ovmf qemu-utils socat imagemagick >/dev/null
-      - name: KVM (x64 only)
-        if: ${{ inputs.arch == 'x64' }}
+      - name: KVM (x64 only, off: test like iPhone)
+        if: ${{ false }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; ls -l /dev/kvm || true
@@ -137,7 +137,7 @@ jobs:
           cat Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2.part* > Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2 && rm *.part*
           sha256sum -c SHA256.txt
       - name: Boot and screenshot
-        run: ARCH=${{ inputs.arch }} IFACE=nvme MAX_MIN=60 timeout 80m ./test/run-disk.sh Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2 || true
+        run: ARCH=${{ inputs.arch }} IFACE=nvme NOKVM=1 SMP=2 MEM=3072 MAX_MIN=140 timeout 150m ./test/run-disk.sh Windows${{ inputs.os }}_SuperLite_${{ inputs.ver }}_${{ inputs.arch }}.qcow2 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
