@@ -74,7 +74,14 @@ jobs:
           sha256sum $f > SHA256.txt; ls -l $f
           split -b 1900m -d $f $f.part
           tag="disk-${{ github.run_number }}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows ${{ inputs.os }} ${{ inputs.name }} ready-installed UTM disk ${{ inputs.ver }} (disk ${{ github.run_number }}, untested)" --notes "Personal use only. Join: cat parts > $f. Import into UTM as VirtIO drive." $f.part* SHA256.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Windows ${{ inputs.os }} ${{ inputs.name }} ready-installed UTM disk ${{ inputs.ver }} (disk ${{ github.run_number }}, untested)" --notes "Personal use only. Join: cat parts > $f. Import into UTM as NVMe drive."
+          for a in SHA256.txt $f.part*; do
+            for i in 1 2 3 4 5 6; do
+              gh release upload "$tag" "$a" --repo "$GITHUB_REPOSITORY" --clobber && break
+              echo "upload $a failed (try $i)"; sleep 20
+              [ $i = 6 ] && exit 1
+            done
+          done
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
   prepare:
     needs: disk
