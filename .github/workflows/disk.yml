@@ -28,7 +28,7 @@ permissions:
 jobs:
   disk:
     runs-on: windows-latest
-    timeout-minutes: 240
+    timeout-minutes: 340
     outputs:
       tag: ${{ steps.rel.outputs.tag }}
     steps:
@@ -45,7 +45,15 @@ jobs:
         run: |
           cd /c/w
           if [ -n "${{ inputs.iso_url }}" ]; then
-            curl -fL --retry 5 --retry-delay 10 -o Windows${{ inputs.os }}_${{ inputs.name }}_${{ inputs.ver }}_${{ inputs.arch }}.iso "${{ inputs.iso_url }}"
+            F=Windows${{ inputs.os }}_${{ inputs.name }}_${{ inputs.ver }}_${{ inputs.arch }}.iso
+            (choco install aria2 -y --no-progress >/dev/null 2>&1 || true)
+            ARIA=$(command -v aria2c || ls /c/ProgramData/chocolatey/bin/aria2c.exe 2>/dev/null || true)
+            if [ -n "$ARIA" ]; then
+              for i in 1 2 3 4 5; do "$ARIA" -x16 -s16 -k4M --file-allocation=none -c --max-tries=10 --retry-wait=10 --summary-interval=60 -o "$F" "${{ inputs.iso_url }}" && break; sleep 10; done
+            fi
+            if [ ! -s "$F" ] || [ -f "$F.aria2" ]; then
+              for i in 1 2 3 4 5 6 7 8; do curl -fL -C - --retry 5 --retry-delay 10 -o "$F" "${{ inputs.iso_url }}" && break; sleep 10; done
+            fi
             ls -l *.iso; sha256sum *.iso; exit 0
           fi
           gh release download "${{ inputs.iso_tag }}" --repo "$GITHUB_REPOSITORY" -p '*.part*' -p SHA256.txt
