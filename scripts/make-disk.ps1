@@ -30,7 +30,7 @@ diskpart /s C:\w\dp1.txt; if ($LASTEXITCODE) { throw 'diskpart failed' }
 
 Log "Apply Windows ($Arch)"
 if ($Stock) { Dism /Apply-Image /ImageFile:$img /Index:$idx /ApplyDir:W:\ }
-else { Log "Compact OS (same files, compressed on disk)"; Dism /Apply-Image /ImageFile:$img /Index:$idx /ApplyDir:W:\ /Compact }
+else { Dism /Apply-Image /ImageFile:$img /Index:$idx /ApplyDir:W:\ }
 if ($LASTEXITCODE) { Get-Content C:\Windows\Logs\DISM\dism.log -Tail 80; throw 'apply failed' }
 Dismount-DiskImage $Iso | Out-Null
 
