@@ -29,7 +29,8 @@ assign letter=W
 diskpart /s C:\w\dp1.txt; if ($LASTEXITCODE) { throw 'diskpart failed' }
 
 Log "Apply Windows ($Arch)"
-Dism /Apply-Image /ImageFile:$img /Index:$idx /ApplyDir:W:\
+if ($Stock) { Dism /Apply-Image /ImageFile:$img /Index:$idx /ApplyDir:W:\ }
+else { Log "Compact OS (same files, compressed on disk)"; Dism /Apply-Image /ImageFile:$img /Index:$idx /ApplyDir:W:\ /Compact }
 if ($LASTEXITCODE) { Get-Content C:\Windows\Logs\DISM\dism.log -Tail 80; throw 'apply failed' }
 Dismount-DiskImage $Iso | Out-Null
 
@@ -50,8 +51,13 @@ $tw = @(
   'HKLM\OFFSW\Policies\Microsoft\Windows Defender\Spynet|SpynetReporting|0',
   'HKLM\OFFSW\Policies\Microsoft\Windows\System|EnableSmartScreen|0'
 )
+$tw += @(
+  'HKLM\OFFSY\ControlSet001\Control\Power|HibernateEnabled|0',
+  'HKLM\OFFSY\ControlSet001\Control\Power|HibernateEnabledDefault|0',
+  'HKLM\OFFSY\ControlSet001\Control\Session Manager\Power|HiberbootEnabled|0'
+)
 foreach ($t in $tw) { $k,$n,$v = $t -split '\|'; reg add $k /v $n /t REG_DWORD /d $v /f | Out-Null }
-foreach ($s in 'WinDefend','WdNisSvc','Sense','wuauserv','UsoSvc','WaaSMedicSvc','edgeupdate','edgeupdatem','DoSvc') {
+foreach ($s in 'WinDefend','WdNisSvc','Sense','wuauserv','UsoSvc','WaaSMedicSvc','edgeupdate','edgeupdatem','DoSvc','SysMain','DiagTrack') {
   if (Test-Path "Registry::HKLM\OFFSY\ControlSet001\Services\$s") { reg add "HKLM\OFFSY\ControlSet001\Services\$s" /v Start /t REG_DWORD /d 4 /f | Out-Null } }
 [gc]::Collect(); Start-Sleep 2
 foreach ($h in 'HKLM\OFFSY','HKLM\OFFSW') { for ($i=0; $i -lt 5; $i++) { reg unload $h; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 3 } }
@@ -111,6 +117,11 @@ $oobe | Set-Content W:\Windows\Panther\final.xml -Encoding utf8
 </unattend>
 '@ -replace '__PA__',$pa | Set-Content W:\Windows\Panther\unattend.xml -Encoding utf8
 
+if (-not $Stock) {
+  Log "Smaller disk: remove superseded component copies (nothing in use is removed)"
+  Dism /Image:W:\ /Cleanup-Image /StartComponentCleanup /ResetBase
+  $global:LASTEXITCODE = 0
+}
 Log "Smaller disk: drop the recovery image (Winre.wim) and leftovers"
 Remove-Item W:\Windows\System32\Recovery\Winre.wim -Force -ErrorAction SilentlyContinue
 Remove-Item W:\Windows\SoftwareDistribution\Download\* -Recurse -Force -ErrorAction SilentlyContinue
